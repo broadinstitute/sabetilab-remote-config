@@ -97,17 +97,25 @@ that account, not just `sabeti-aws.net`.
    - `connect.sh` and the Ansible inventory already connect to `localhost:<port>`
      *on* the relay, so they are unaffected.
    - Tunnel ports are no longer reachable from the internet.
-3. Elastic IP allocated. It will be attached during the maintenance window below.
+3. Relay moved to a **static (Elastic) IP**. The `manager` and apex A records were updated.
+   Future relay rebuilds can cut over by moving the IP, with no DNS change.
+4. **Admin access restored** in a ~2-minute stop/start window, by editing the root volume
+   from a rescue instance:
+   - added current maintainer keys and a lab-owned break-glass key
+   - removed the original EC2 keypair key
+   - locked and expired former members' accounts, keeping them so the change is reversible
+   - set `GatewayPorts no`, so tunnel listeners now bind to loopback only
+5. **The field nodes' tunnels reconnected on their own** about 4 minutes after the
+   relay restarted. Nothing had to be done at the sites.
 
-**Planned maintenance to restore admin access**
-1. Stop the relay.
-2. Attach the Elastic IP and repoint the `manager` and apex A records.
-3. Attach the root volume to a rescue instance. Add current maintainer keys and a
-   lab-owned break-glass key.
-4. Reattach the volume and start the relay.
-5. Set `GatewayPorts no`.
-
-Field nodes reconnect on their own within roughly 5–10 minutes of the DNS change.
+**Still open**
+- **Field-node keys are stale.** The field nodes got the same one-time copy of GitHub keys
+  as the relay, so current keys are rejected at the node hop. Each node needs its
+  `authorized_keys` refreshed, by console access or by re-running
+  `field-node/node-users.yml`.
+- **The relay OS is still Ubuntu 15.10.** Preferred fix: build a fresh LTS relay next to the
+  old one, then move the Elastic IP over. The new relay must accept SHA-1 `ssh-rsa`
+  signatures for the `autossh` user, because some field nodes run OpenSSH 6.9.
 
 ## 5. NextSeq 2000 (Sabeti lab, instrument serial VH01619): upload outage
 
