@@ -146,9 +146,9 @@ See section 4.
 These steps fix the relay's worst problems while the migration runs. None of them needs a new vendor.
 
 **Relay exposure**
-- Set `GatewayPorts no`.
-- Narrow the security group from all TCP to 22, plus 443 as a second sshd listener for sites that block 22.
-- This does not break `connect.sh`: it already connects to `localhost:<port>` *on the relay* through `ssh -W` (`connect.sh`, last lines). Check that all nodes reach the relay on port 22.
+- ~~Set `GatewayPorts no`.~~ Done 2026-11-04.
+- ~~Narrow the security group from all TCP to 22.~~ Done 2026-11-04. Still to do: add 443 as a second sshd listener for sites that block 22.
+- Neither change breaks `connect.sh`: it already connects to `localhost:<port>` *on the relay* through `ssh -W` (`connect.sh`, last lines). Both live nodes still reach the relay on port 22; check the others as they come back online.
 
 **Operator keys**
 - Replace the provision-time copy of GitHub keys (`management-node/manager-base.yml:62-66` and `field-node/node-users.yml:28-32`) with an `AuthorizedKeysCommand`. It fetches keys live for members of a GitHub team.
@@ -202,8 +202,7 @@ These steps fix the relay's worst problems while the migration runs. None of the
    - It needs a long-lived service-account key file on each instrument. Organizations created on or after 2024-05-03 block key creation by default through `iam.disableServiceAccountKeyCreation` ([secure by default](https://docs.cloud.google.com/resource-manager/docs/secure-by-default-organizations)). Check whether Broad's org enforces it. This also affects the uploader.
    - Using one identity for both the tunnel and the upload widens the damage if a key leaks.
 4. **What it doesn't cover:**
-   - The legacy relay that is open to the internet, and the 13 field laptops
-   - The locked-out admin
+   - The legacy relay, still on an end-of-life OS, and the 13 field laptops
    - Windows MiSeqs and router admin pages (only reachable with an extra `-R` per target)
    - The MiSeq i100, which needs a companion host anyway because of the 24-hour terminal codes
 
@@ -220,9 +219,10 @@ These steps fix the relay's worst problems while the migration runs. None of the
 - **Phase 0: stabilize the legacy relay (weeks 0–2).**
   - ~~Snapshot the EBS volume.~~ Done 2026-11-04.
   - ~~Narrow the security group to TCP 22.~~ Done 2026-11-04. Tunnel ports are no longer publicly reachable.
-  - ~~Allocate an Elastic IP.~~ Done 2026-11-04; it gets attached during the maintenance window.
-  - Regain admin access. The relay is a Xen instance with no IAM profile, so there is no serial console and no SSM. In a maintenance window: stop the relay, attach the Elastic IP, update the `manager` and apex A records, edit the root volume from a rescue instance (add current maintainer keys plus a lab-owned break-glass key), then start the relay.
-  - Apply the hardened-autossh steps from section 3, one at a time, checking the 2 live tunnels after each. Start with `GatewayPorts no`.
+  - ~~Allocate an Elastic IP and attach it to the relay.~~ Done 2026-11-04. The `manager` and apex A records now point to it.
+  - ~~Regain admin access.~~ Done 2026-11-04. The relay is a Xen instance with no IAM profile, so there is no serial console and no SSM. In a ~2-minute maintenance window, the relay was stopped, its root volume edited from a rescue instance (current maintainer keys plus a lab-owned break-glass key added; former members locked), and the relay restarted. See `LEGACY_SYSTEM_FINDINGS.md` §4.
+  - ~~Set `GatewayPorts no`.~~ Done 2026-11-04 in the same window. Both live tunnels reconnected on their own.
+  - Apply the remaining hardened-autossh steps from section 3, one at a time, checking the 2 live tunnels after each.
   - Narrow the Route53 credential.
 - **Phase 1: set up the tailnet (weeks 1–3).**
   - Get Broad IT sign-off covering IdP integration, SCIM and whether a `broadinstitute.org` tailnet already exists.
@@ -262,7 +262,7 @@ These steps fix the relay's worst problems while the migration runs. None of the
    - A written position on a VPN agent on NextSeq 1000/2000 (CS 1.7 and CS 2.0) and on the MiSeq i100.
    - Does the CS 2.0 upgrade reimage the disk?
    - Can the NextSeq accept LAN SSH from a companion host?
-   - Which CS version is each NextSeq running now?
+   - Which CS version is each NextSeq running now? (The Sabeti lab NextSeq, VH01619, was on CS 1.7.2 and CentOS 7.9 as of 2026-11-04.)
 6. What address range does each site LAN use? This sets the 4via6 site IDs. Can the routers hand out fixed DHCP addresses to the instruments?
 7. Does Broad's GCP org enforce `iam.disableServiceAccountKeyCreation`? This matters for the uploader whichever transport is chosen.
 8. Does inbound Tailscale SSH work in userspace-networking mode? The docs don't say.

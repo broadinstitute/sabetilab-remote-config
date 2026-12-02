@@ -107,17 +107,25 @@ that account, not just `sabeti-aws.net`.
    - set `GatewayPorts no`, so tunnel listeners now bind to loopback only
 5. **The field nodes' tunnels reconnected on their own** about 4 minutes after the
    relay restarted. Nothing had to be done at the sites.
+6. **Current maintainer access restored on the two live field nodes** (`kgh-uploader`
+   and `sabeti-uploader-2`): current GitHub keys added to the maintainer's
+   `authorized_keys`, plus passwordless sudo. `connect.sh` now works end to end for them.
 
 **Still open**
-- **Field-node keys are stale.** The field nodes got the same one-time copy of GitHub keys
-  as the relay, so current keys are rejected at the node hop. Each node needs its
-  `authorized_keys` refreshed, by console access or by re-running
+- **Field-node keys are otherwise stale.** The field nodes got the same one-time copy of
+  GitHub keys as the relay. Former members' access on the two live nodes still needs
+  removing, and the 11 unreachable nodes have only their original key snapshot. Refresh
+  each node's `authorized_keys` once it is reachable, by console access or by re-running
   `field-node/node-users.yml`.
 - **The relay OS is still Ubuntu 15.10.** Preferred fix: build a fresh LTS relay next to the
   old one, then move the Elastic IP over. The new relay must accept SHA-1 `ssh-rsa`
   signatures for the `autossh` user, because some field nodes run OpenSSH 6.9.
 
-## 5. NextSeq 2000 (Sabeti lab, instrument serial VH01619): upload outage
+## 5. NextSeq 2000 (Sabeti lab, instrument serial VH01619): upload outage (resolved 2026-11-04)
+
+**Summary:** automatic uploads stopped in mid-May 2026 because the instrument lost its
+network connection. The LAN cable was in the wrong Ethernet port. Moving it on
+2026-11-04 restored uploads for new runs. The uploader itself was never broken.
 
 **Normal behaviour:** the instrument runs the `sequence-upload-to-gs` cron job as
 `ilmnadmin` and writes to `gs://viral-sequencing/flowcells/sabeti-nextseq/`. Each
@@ -136,19 +144,39 @@ run produces three objects:
 | The uploader's service-account key is enabled and doesn't expire, but **last authenticated on 2026-05-17**, per IAM Policy Analyzer (activity observed through 2026-10-30) | The client stopped calling Google; the credential was not revoked |
 | The uploader calls `gsutil` only when a run folder is under 7 days old | Runs after May 17 never triggered it |
 
-**Conclusion so far:** the failure is on the instrument. Candidates:
-- the cron job or scripts are gone
-- gcloud or gsutil fails before it authenticates
-- runs are now written to a different output folder
-- the login on the box changed
+**Cause: the instrument had no network.** A read-only diagnostic at the instrument
+console on 2026-11-04 found:
+- **The uploader was healthy.** The hourly cron job was still running as `ilmnadmin`,
+  the scripts and gcloud were intact, and the service account was still the active
+  credential. Each pass built local tar parts, and then every push to GCS failed.
+- **The lab LAN port had no IPv4 address,** so DNS lookups failed and gsutil could not
+  reach Google. This most likely began when the instrument was shut down on 2026-05-18
+  and rebooted on 2026-05-20, which matches the last authentication on 2026-05-17.
+- **The LAN cable was in the rear *left* Ethernet port.** Illumina designates that port
+  for an optional second network (such as a NAS). The rear *right* port, which Illumina
+  designates for internet, was empty.
+- **The OS had not changed.** The instrument is still on control software 1.7.2 and
+  CentOS 7.9. An earlier guess, that a control software 2.0 upgrade (CentOS 7 to
+  Oracle Linux 9) had wiped the uploader, is ruled out.
 
-A strong lead: NextSeq 1000/2000 control software 2.0 moves the OS from CentOS 7
-to Oracle Linux 9, and Illumina support performs that upgrade. If it happened in
-mid-May 2026, it would explain everything.
+**Fix (2026-11-04):** the cable was moved to the rear right port. The instrument got a
+DHCP address, DNS and HTTPS to Google work, and the next cron pass reached the bucket.
+New runs upload automatically.
 
-**Next step:** run the read-only diagnostic (cron, logs, gcloud auth, OS version,
-run output path) at the instrument console, then fix, then backfill the missing
-runs.
+**Missed runs:** restoring the network does not backfill on its own. The uploader
+considers only runs from the last 7 days, and leftover staging directories from the
+failed attempts make it skip runs 150–165 as "upload in progress". Lab staff have
+already dealt with the runs missed during the outage, so no backfill is planned.
+
+**Remaining cleanup**
+- Delete the stale staging directories for runs 150–165 (about 285 GB).
+- Rotate the uploader's log, which has never been rotated (about 1.2 GB).
+- There is still no remote admin path to the instrument. It has no tunnel, and inbound
+  SSH from the Broad LAN times out.
+
+**Lesson:** nothing alerted. The cron job logged its failures locally for about five
+and a half months. A check that alerts when a bucket receives nothing new for N days
+would have caught this within a week.
 
 ## 6. Branch map (2026-11)
 
